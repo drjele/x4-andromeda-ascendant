@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: n5_albastre.sh <base scene> <out tag> <ref:host> ...   (night 2026-12-03) the slate-blue reference strips as decorations in relief
 # (decor_dump -> decor_relief -> decor_place) on one component, then EEVEE + Workbench views next to REFERINTA
-set -e   # decor_relief on long strips peaks ~20 GB RSS: run under heavy-run --mem 22000
+set -e   # decor_relief peaked 20-32 GB before its rays were batched (12-04); now ~7 GB
 BASE=$1; TAG=$2; shift 2; T=/home/adrian/projects/drjele/x4-andromeda-ascendant/.temp/trace; R=/home/adrian/Documents/Andromeda/2026-10-26-contururi/referinte
 O=/home/adrian/Documents/Andromeda/2026-12-03-texturi/$TAG; PY=/home/adrian/projects/drjele/x4-andromeda-ascendant/.temp/nt_venv/bin/python; B="env -u DISPLAY -u WAYLAND_DISPLAY nice -n 19 blender -b"
 mkdir -p $O/dump $O/relief; cd $T

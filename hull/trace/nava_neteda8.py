@@ -10,7 +10,7 @@
 # Seventh: the rear arm a straight taper from PS (one way, thick to thin), BJ enters the bulb at full size, blue nacelles on ARCU and PI.
 # Eighth (2026-12-03, closer to the series): hard-surface stern and hangars - the same tables, but the rounding radii of CORP / etaj aft of
 # y STERN scaled by HARD (chamfered edges instead of soft blends), the hangar cut by HH, the AI | hull joint along the hangars by HJ.
-# Usage: python nava_neteda8.py <dir with npz>  -> neteda5.npz (v__<piece>, f__<piece>)   env HARD=0.15 STERN=-560 HMIN=3 HJ=1 HJW=20 (AI | hull joint factor in the hangar band, ramp half width) REC_DEP=0 REC_RIM=25 (stern recess) HH=1 (hangar cut radii factor; < 1 left fans in AI on 12-03)
+# Usage: python nava_neteda8.py <dir with npz>  -> neteda5.npz (v__<piece>, f__<piece>)   env HARD=0.15 STERN=-560 HMIN=3 HJ=1 HJW=20 (AI | hull joint factor in the hangar band, ramp half width) REC_DEP=0 REC_RIM=25 (stern recess) HH=1 (hangar cut radii factor; < 1 left fans in AI on 12-03) KPI=62 (PI | BJ blend)
 import sys, numpy as np
 from scipy.interpolate import PchipInterpolator, CubicSpline
 from scipy.ndimage import gaussian_filter1d
@@ -127,7 +127,8 @@ ga_, gy_ = np.arange(-120, 661, 2.0), np.arange(-1160, 281, 2.0); GA, GY = np.me
 def d2(a, y): return spl.ev(np.clip(a, -118, 658), np.clip(y, -1158, 278))
 def f_pi0(p):
     a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; R = 25.0; s1 = (zm(y + 2) - zm(y - 2)) / 4; qx = d2(a, y) + R; qz = np.abs(z - zm(y)) / np.sqrt(1 + s1 * s1) - TH(y) / 2 + R; return np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - R
-f_pi = lambda p: smin(f_pi0(p), f_bj(p), 62)
+KPI = float(os.environ.get("KPI", 62))                                    # PI | BJ blend radius (12-04: 62 swelled the arm at the joint)
+f_pi = lambda p: smin(f_pi0(p), f_bj(p), KPI)
 # --- meshing
 def mesh(f, lo, hi, cell=CELL, sym=False):
     ax = [np.arange(l, h + cell, cell) for l, h in zip(lo, hi)]; X = np.stack(np.meshgrid(*ax, indexing="ij"), -1); shp = X.shape[:3]; X = X.reshape(-1, 3); F = np.concatenate([f(X[k:k + 400000]) for k in range(0, len(X), 400000)]).reshape(shp)
