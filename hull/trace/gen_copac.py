@@ -3,13 +3,13 @@
 # colonisation (attractor points pull the tips, a tip stops near its attractors), every step snapped to 0 / 45 / 90 deg so it reads as a circuit;
 # thickness by Leonardo's rule (r^2 = sum of the children's r^2), so trunks are thick at the CPU and twigs thin at the ends; pads at the tips.
 # The left half is grown, the right half is its mirror. Writes circuit_copac_<N>.png (mask, white = trace) and a preview.
-# Usage: python gen_copac.py <out_dir>   env N=8192 SEED=5 NA=700 STEP=40 INF=900 KILL=160 CPU=420 RTIP=3.5 KEEP=0.55 (straight-run hold)
+# Usage: python gen_copac.py <out_dir>   env N=8192 SEED=5 NA=700 STEP=40 INF=900 KILL=160 CPU=420 RTIP=3.5 KEEP=0.55 (straight-run hold) RMAX=22 GX=1
 import sys, os, numpy as np
 # The tips end in rhombic hunting-arrow heads pointing away from the CPU (ARL px from the widest point to the tip).
 from scipy.spatial import cKDTree
 from PIL import Image, ImageDraw
 OD = sys.argv[1]; os.makedirs(OD, exist_ok=True); E = lambda k, d: os.environ.get(k, d)
-N, SEED, NA, STEP, INF, KILL, CPU, RTIP = int(E("N", 8192)), int(E("SEED", 5)), int(E("NA", 700)), float(E("STEP", 40)), float(E("INF", 900)), float(E("KILL", 160)), int(E("CPU", 420)), float(E("RTIP", 3.5)); KEEP = float(E("KEEP", .55)); ARL = float(E("ARL", 34))
+N, SEED, NA, STEP, INF, KILL, CPU, RTIP = int(E("N", 8192)), int(E("SEED", 5)), int(E("NA", 700)), float(E("STEP", 40)), float(E("INF", 900)), float(E("KILL", 160)), int(E("CPU", 420)), float(E("RTIP", 3.5)); KEEP = float(E("KEEP", .55)); ARL = float(E("ARL", 34)); RMAX = float(E("RMAX", 22)); GX = float(E("GX", 1))   # RMAX / GX (12-04 round): trunk cap; width ~ r^GX, GX > 1 thickens the trunks only, so the tree reads from afar
 rng = np.random.default_rng(SEED); C = N / 2; DIRS = np.array([(np.cos(a), np.sin(a)) for a in np.arange(8) * np.pi / 4])
 A = rng.uniform([C * .03, N * .03], [C - CPU * .3, N * .97], (NA, 2))        # attractors over the left half, clear of the centre line
 A = A[np.hypot(A[:, 0] - C, A[:, 1] - C) > CPU * 1.2]
@@ -38,7 +38,7 @@ for i, p in enumerate(par):
     if p >= 0: ch[p].append(i)
 r = np.zeros(n)
 for i in range(n - 1, -1, -1): r[i] = RTIP if not ch[i] else np.sqrt(sum(r[c] ** 2 for c in ch[i]))
-img = Image.new("L", (N // 2, N), 0); dr = ImageDraw.Draw(img); w = lambda i: max(4, int(min(r[i], 22) * 2))
+img = Image.new("L", (N // 2, N), 0); dr = ImageDraw.Draw(img); w = lambda i: max(4, int(min(RTIP * (r[i] / RTIP) ** GX, RMAX) * 2))
 for i in range(n):
     if par[i] >= 0: dr.line([tuple(P[par[i]]), tuple(P[i])], fill=255, width=w(i)); h = w(i) / 2; dr.ellipse([P[i][0] - h, P[i][1] - h, P[i][0] + h, P[i][1] + h], fill=255)
     if not ch[i] and par[i] >= 0:                                              # tip = an arrow head pointing outwards (asked 12-04: arrows, not rings)

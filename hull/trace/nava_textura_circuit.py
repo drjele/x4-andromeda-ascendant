@@ -3,7 +3,7 @@
 # x folded to |x| so S and D match, box projection (blend BL) with a tile of TILE m, so the pattern runs across the piece borders without
 # seams or stretching; relief from the height map through a Bump node (works with any projection); roughness from its map. The painted
 # decals are dropped (the decorations come as pieces in relief). Usage: blender -b <scene> --python nava_textura_circuit.py -- <tex dir> <out>
-#   env TILE=256 BL=0.25 BUMP=0.35 DIST=0.6 MET=0.15 RS=1 (roughness map scale)
+#   env TILE=256 BL=0.25 BUMP=0.35 DIST=0.6 MET=0.15 RS=1 (roughness map scale) VAL=1 (base colour factor)
 #   CIRC=<mask png> (2026-12-04, the circuit tree from gen_copac.py, one image for the whole ship): laid over the tiled maps, centred on CC
 #   (x,y,z ship coords) over CS m, triplanar by hand from |x| so S and D stay mirror images (the box node flips the -X faces); CT = trace lightening,
 #   CH = trace height, CP = triplanar sharpness
@@ -47,6 +47,9 @@ if CIRC:                                                                        
     L.new(col, mx.inputs[6]); mx.inputs[7].default_value = (.55, .7, 1, 1); L.new(mx.outputs[2], b.inputs["Base Color"])
     hs = bu.inputs["Height"].links[0].from_socket; L.new(mth("ADD", hs, mth("MULTIPLY", acc, CH)), bu.inputs["Height"])
     print("CIRCUIT copac", CIRC, "CS", CS, "CC", CC)
+if E("VAL", 0) > 0:                                                              # VAL (12-04 round): base colour lightness factor, the hull read dark graphite
+    mu = N.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs["Factor"].default_value = 1; v = E("VAL", 1)
+    L.new(b.inputs["Base Color"].links[0].from_socket, mu.inputs[6]); mu.inputs[7].default_value = (v, v, v, 1); L.new(mu.outputs[2], b.inputs["Base Color"])
 b.inputs["Metallic"].default_value = MET; m.diffuse_color = (.56, .565, .58, 1); n = 0
 for o in bpy.data.collections["NAVA_COMPLETA"].all_objects:
     if o.type != "MESH": continue
