@@ -10,14 +10,14 @@
 # Seventh: the rear arm a straight taper from PS (one way, thick to thin), BJ enters the bulb at full size, blue nacelles on ARCU and PI.
 # Eighth (2026-12-03, closer to the series): hard-surface stern and hangars - the same tables, but the rounding radii of CORP / etaj aft of
 # y STERN scaled by HARD (chamfered edges instead of soft blends), the hangar cut by HH, the AI | hull joint along the hangars by HJ.
-# Usage: python nava_neteda8.py <dir with npz>  -> neteda5.npz (v__<piece>, f__<piece>)   env HARD=0.15 STERN=-560 HMIN=3 HJ=1 HJW=20 (AI | hull joint factor in the hangar band, ramp half width) REC_DEP=0 REC_RIM=25 (stern recess) HH=1 (hangar cut radii factor; < 1 left fans in AI on 12-03) KPI=62 (PI | BJ blend)
+# Usage: python nava_neteda8.py <dir with npz>  -> neteda5.npz (v__<piece>, f__<piece>)   env HARD=0.15 STERN=-560 HMIN=3 HJ=1 HJW=20 (AI | hull joint factor in the hangar band, ramp half width) REC_DEP=0 REC_RIM=25 (stern recess) HH=1 (hangar cut radii factor; < 1 left fans in AI on 12-03) KPI=62 (PI | BJ blend) ES_H=0 ES_Z0=90 ES_L=85 ES_A=0.25 KEC=32 KAIR=0 (aft deck|hull blend, aft AI|body joint) EW=0 (1: deck wider aft, REFERINTA) EU=0 EZB=30 EP=4 EB=0 EC=0.3 EY0=470 (EB=1: bulging sides, widest at base+EC*height; U blended in from y -EY0 aft) (1: aft deck section an upside-down U, base z EZB, superellipse power EP) EAFT=0 (1: rounder deck aft) TE_EXT=0 (AI root trailing edge aft, m) HEND=372 (hangar aft end, -y) (deck rear taper: top z = Z0 - A|x| + H sqrt((y+785)/L); H=60 matches REFERINTA)
 import sys, numpy as np
 from scipy.interpolate import PchipInterpolator, CubicSpline
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 import os
-D = sys.argv[1]; CELL = 3.0; OUT = {}; HARD, STERN, HMIN, HJ = (float(os.environ.get(k, d)) for k, d in (("HARD", .15), ("STERN", -560), ("HMIN", 3), ("HJ", 1))); HJW = float(os.environ.get("HJW", 20)); REC_DEP, REC_RIM = float(os.environ.get("REC_DEP", 0)), float(os.environ.get("REC_RIM", 25)); HH = float(os.environ.get("HH", 1))
+D = sys.argv[1]; CELL = 3.0; OUT = {}; HARD, STERN, HMIN, HJ = (float(os.environ.get(k, d)) for k, d in (("HARD", .15), ("STERN", -560), ("HMIN", 3), ("HJ", 1))); HJW = float(os.environ.get("HJW", 20)); REC_DEP, REC_RIM = float(os.environ.get("REC_DEP", 0)), float(os.environ.get("REC_RIM", 25)); HH = float(os.environ.get("HH", 1)); EW = float(os.environ.get("EW", 0)); EU, EZB, EP = (float(os.environ.get(k, d)) for k, d in (("EU", 0), ("EZB", 30), ("EP", 4))); EB, EC, EY0 = (float(os.environ.get(k, d)) for k, d in (("EB", 0), ("EC", .3), ("EY0", 470))); EPU = float(os.environ.get("EPU", 2.5)); TEZ = float(os.environ.get("TEZ", 0)); ESE = float(os.environ.get("ESE", 0)); ECR = float(os.environ.get("ECR", 0)); EUS = int(os.environ.get("EUS", 0)); EUH, GC0, GS = (float(os.environ.get(k, d)) for k, d in (("EUH", 0), ("GC0", 230), ("GS", .3))); EAFT, TE_EXT, HEND = float(os.environ.get("EAFT", 0)), float(os.environ.get("TE_EXT", 0)), -float(os.environ.get("HEND", 372)); ES_Z0, ES_H, ES_L, ES_A = (float(os.environ.get(k, d)) for k, d in (("ES_Z0", 90), ("ES_H", 0), ("ES_L", 85), ("ES_A", .25)))
 def curve(d, sig=35):                                                       # smooth function through a table (monotone, then softened)
     x = np.array(sorted(d)); f = PchipInterpolator(x, [d[k] for k in x]); s = np.arange(x[0] - 200, x[-1] + 201, 2.0); v = f(np.clip(s, x[0], x[-1])); v = gaussian_filter1d(v, sig / 2, mode="nearest")
     h = CubicSpline(s[::3], v[::3]); return lambda t: h(np.clip(t, s[0], s[-1] - 6))                     # cubic, so the normals have no steps
@@ -80,14 +80,33 @@ def f_corp(p):
 # --- etaj
 et = curve({-780: 138, -720: 150, -600: 161, -480: 168, -360: 166, -240: 160, -120: 148, 0: 138, 60: 135, 120: 128, 180: 113, 240: 95, 300: 75, 360: 53, 420: 30, 470: 8, 520: -20}, 30); we = curve({-780: 82, -720: 106, -660: 133, -600: 158, -540: 179, -480: 190, -420: 200, -240: 200, -120: 196, 0: 190, 60: 182, 120: 170, 180: 154, 240: 137, 300: 122, 360: 105, 480: 88}, 35)
 wr = curve({-780: 97, -720: 122, -660: 146, -600: 174, -540: 197, -480: 209, -420: 214, -300: 214, -180: 222, -60: 226, 0: 234, 60: 236, 120: 224, 180: 206, 240: 190, 300: 178, 360: 160, 420: 143, 520: 120}, 35); wc = curve({60: 14, 100: 22, 180: 45, 240: 63, 300: 70, 420: 80, 520: 90}, 25)
+wu = curve({-800: 118, -760: 132, -720: 146, -660: 180, -600: 210, -540: 238, -500: 245, -460: 245}, 30)   # aft U base half width (REFERINTA widest, 12-04)
+wr2 = curve({-800: 128, -760: 140, -720: 150, -660: 188, -600: 212, -540: 214, -480: 214}, 30)   # aft mid-height half width read off REFERINTA (12-04)
 eb = curve({-800: 28, -400: 28, -200: 38, -60: 38, 0: 34, 60: 30, 120: 22, 180: 18, 300: 12, 420: 5, 520: -5}, 30)
 ek = curve({-800: 0, -380: 0, -220: .06, 40: .06, 160: .25, 520: .25}, 40)
 def f_etaj(p):
-    a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; t, e, r = et(y), we(y), wr(y); zr = np.minimum(62, t - 8); nx, nz = t - zr, r - e; L = np.hypot(nx, nz); slope = ((a - e) * nx + (z - t) * nz) / L
-    f = smax(z - t - .02 * (0 - a * 0), slope, kh(y, 30)); f = smax(f, a - r, kh(y, 40)); f = smax(f, eb(y) - z - ek(y) * np.maximum(0, r - np.sqrt(a * a + 900)), kh(y, 20)); g2 = f; f = smax(f, -782 - y - (z - 60) * .10, kh(y, 50))
+    a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; t, e, r = et(y), we(y), wr(y); zr = np.minimum(62, t - 8)
+    if EW > 0:                                                             # 12-04 (REFERINTA y-sections): aft the deck is wider at mid height, no narrow top over a wide lip (the "L")
+        w2 = EW * step(-y, 520, 600); r = r + w2 * (wr2(y) - r); zr = np.minimum(62 + 30 * w2, t - 8)
+    nx, nz = t - zr, r - e; L = np.hypot(nx, nz); slope = ((a - e) * nx + (z - t) * nz) / L
+    q = EAFT * step(-y, 420, 560)                                          # 12-04 option 1: aft the deck is no box - rounder edges, a bottom that bulges down in the middle
+    f = smax(z - t - .02 * (0 - a * 0), slope, kh(y, 30 + 40 * q)); f = smax(f, a - r, kh(y, 40 + 50 * q)); f = smax(f, eb(y) - 26 * q * (1 - np.minimum(a / np.maximum(r, 1), 1) ** 2) - z - ek(y) * np.maximum(0, r - np.sqrt(a * a + 900)), kh(y, 20 + 45 * q)); g2 = f; f = smax(f, -782 - y - (z - 60) * .10, kh(y, 50))
     if REC_DEP > 0: f = smax(f, -smax(g2 + REC_RIM, y - (-782 - (z - 60) * .10 + REC_DEP), HMIN), HMIN)     # stern recess in the deck's end face: its section shrunk by the rim, REC_DEP deep
+    if EW > 0: f = smax(f, a - r + .45 * soft_(zr - z, 6) * step(-y, 520, 600) * EW, kh(y, 30))   # below its widest line the side draws in, as in the references
+    if EU > 0:                                                             # 12-04: aft the deck section is an upside-down U, flat on top, shoulders and sides one convex curve down to
+        t = t + EUH * step(-y, EY0, 600); W = np.maximum(wr(y), wu(y)); H = np.maximum(t - EZB, 20); pz = np.maximum(z - EZB, 0)   # EUH: the aft deck taller (12-04 B)   # its widest line at the hull (no narrow top over a lip)
+        if EB > 0:                                                         # 12-04 bis: sides bulge out (widest at zc = base + EC of the height), top power EPU (2.5: sides bulge all the way), round below (2)
+            zc = EZB + EC * H; dz = z - zc; Hz = np.where(dz > 0, np.maximum(t - zc, 10), 2 * EC * H); pq = np.where(dz > 0, EPU, 2.0)
+            fu = (np.power(np.power(a / W, 2.0) + np.power(np.abs(dz) / Hz, pq), .5) - 1) * np.minimum(W, np.maximum(t - zc, 10) if EUS else Hz)   # EUS (12-04 clean): one scale above and below zc; Hz jumped there and left a 5 m step on the aft end at z ~92
+        else: fu = (np.power(np.power(a / W, EP) + np.power(pz / H, EP), 1 / EP) - 1) * np.minimum(W, H)
+        fu = smax(fu, eb(y) - z, kh(y, 20))                               # closed at the deck's own bottom (v327 had none: a wall down to the keel)
+        f = f + EU * step(-y, EY0, EY0 + 100) * (fu - f)
+        if ECR <= 0: f = smax(f, -782 - y - (z - 60) * .10, kh(y, 50))   # the end cap again over the U (ECR > 0: once, after the taper)
+    if ES_H > 0: f = smax(f, z - (ES_Z0 - ES_A * a + ES_H * (np.sqrt(np.maximum(y + 785, 0) / ES_L + ESE) - np.sqrt(ESE))), 30)   # ESE (12-04 clean): no infinite slope at the end, it cracked the top edge   # rear taper (12-04, REFERINTA x-sections): the top falls to the end on a curve, no flat end wall
+    if EU > 0 and ECR > 0: f = smax(f, -782 - y - (z - 60) * .10, ECR)     # 12-04 clean: one round end cap after the taper (two blends left a ledge at z ~92)
     ch = smax(a - wc(y), 92 - y, 34); return smax(f, -ch, 18)
-f_body = lambda p: smin(f_corp(p), f_etaj(p), kh(p[:, 1], 18 + 14 * step(-p[:, 1], -110, 40)))
+KEC, KAIR = float(os.environ.get("KEC", 32)), float(os.environ.get("KAIR", 0))   # 12-04: aft of y -480 the deck | hull blend grows to KEC; AI | body joint at least KAIR there (0 = as before)
+f_body = lambda p: smin(f_corp(p), f_etaj(p), kh(p[:, 1], 18 + 14 * step(-p[:, 1], -110, 40) + (KEC - 32) * step(-p[:, 1], 480, 620)))
 # --- AI
 at = curve({160: 174, 200: 158, 250: 135, 310: 97, 370: 48, 430: -5, 490: -66, 540: -128, 580: -174, 640: -228}, 40); ab = curve({160: -74, 250: -74, 310: -74, 370: -86, 430: -122, 490: -180, 540: -222, 580: -246, 640: -280}, 30)
 le = curve({160: 10, 200: -78, 225: -122, 255: -141, 310: -130, 370: -99, 430: -70, 470: -36, 500: 4, 530: 48, 560: 88, 640: 170}, 22); te = curve({160: -512, 205: -496, 235: -484, 265: -473, 310: -463, 370: -449, 430: -441, 480: -447, 520: -458, 560: -476, 640: -508}, 26)
@@ -95,16 +114,17 @@ slp = lambda f, a: 1 / np.sqrt(1 + ((f(a + 1) - f(a - 1)) / 2) ** 2)
 drop = lambda y: soft_(163 - et(y), 4)
 soft_ = lambda x, r: r * np.logaddexp(0, x / r)
 lt = curve({160: 190, 225: 150, 250: 104, 290: 36, 330: -22, 360: -60, 395: -83, 430: -76, 470: -38, 500: 4, 530: 48, 560: 88, 640: 170}, 26)
-ab2 = lambda a, y: ab(a) + soft_((-230 - y) * .3, 12) * step(-a, -480, -320)                                 # the underside rises aft at the root, as in the references
+ab2 = lambda a, y: ab(a) + soft_((-GC0 - y) * GS, 12) * step(-a, -480, -320)   # GC0 / GS (12-04 golf club: flat aft, then a steep turn up into deck + hull; 230 / .3 before)                                 # the underside rises aft at the root, as in the references
 def f_ai0(p):                                                              # the leading edge leans forward from the lower lip (le) to the roof (lt, flush with the brow)
     a, y, z = p[:, 0], p[:, 1], p[:, 2]; b, t = ab2(a, y), at(a) - drop(y); fr = le(a) + (lt(a) - le(a)) * step((z - b) / (t - b), .15, .85)
-    f = smax((z - t) * slp(at, a), (y - fr) * slp(lt, a), 36); g = smax((b - z) * slp(ab, a), (te(a) - y) * slp(te, a), 80); return smax(smax(f, g, 24), smax(168 - a, a - 572, 1), 50)
+    tr = te(a) - TE_EXT * (1 - step(a, 190, 330)) * (1 - TEZ * step(z, 70, 135))   # TEZ (12-04 bis): the extension only low down, no hump under the AS root                              # 12-04 option 2: the trailing edge runs aft at the root, into the deck, no groove
+    f = smax((z - t) * slp(at, a), (y - fr) * slp(lt, a), 36); g = smax((b - z) * slp(ab, a), (tr - y) * slp(te, a), 80 + TE_EXT * .4 * (1 - step(a, 190, 330))); return smax(smax(f, g, 24), smax(168 - a, a - 572, 1), 50)
 def f_h(p):                                                                # hangar: under the wing skin, above the lower lip, narrowing to the hull aft
-    a, y, z = p[:, 0], p[:, 1], p[:, 2]; hk = lambda k: max(k * HH, HMIN) if HH < 1 else k; f = smax((z - (at(a) - drop(y) - 34)) * slp(at, a), (ab2(a, y) + 16 - z) * slp(ab, a), hk(34)); f = smax(f, (a - hout(y)) * .9, hk(46)); f = smax(f, (262 - a - (55 - z) * 2.2) / 2.42, hk(40)); return smax(f, -372 - y, hk(70))
+    a, y, z = p[:, 0], p[:, 1], p[:, 2]; hk = lambda k: max(k * HH, HMIN) if HH < 1 else k; f = smax((z - (at(a) - drop(y) - 34)) * slp(at, a), (ab2(a, y) + 16 - z) * slp(ab, a), hk(34)); f = smax(f, (a - hout(y)) * .9, hk(46)); f = smax(f, (262 - a - (55 - z) * 2.2) / 2.42, hk(40)); return smax(f, HEND - y, hk(70))                     # HEND (12-04 option 3): the hangar's aft end, -372 before
 hout = curve({-480: 235, -380: 250, -300: 300, -230: 355, -160: 408, -100: 438, 0: 450}, 40)
 f_aic = lambda p: smax(f_ai0(p), -f_h(p), max(24 * HH, HMIN) if HH < 1 else 24)
 hj = lambda p: 1 - (1 - HJ) * step(-p[:, 1], 150 - HJW, 150 + HJW) * step(p[:, 1], -515 - HJW, -515 + HJW) * (1 - step(p[:, 2], 130 - HJW, 130 + HJW))   # hangar band: AI | hull joint scaled by HJ
-def f_ai1(p): return smin(smin(f_aic(p), f_body(p), np.maximum((84 - (62 - 40 * step(-p[:, 1], 380, 480) - 14 * step(p[:, 1], -165, -95)) * step(p[:, 2], 20, 110)) * (.4 + .6 * step(f_h(p), -4, 14)) * hj(p), HMIN)), f_bj(p), 80)
+def f_ai1(p): return smin(smin(f_aic(p), f_body(p), np.maximum(np.maximum((84 - (62 - 40 * step(-p[:, 1], 380, 480) - 14 * step(p[:, 1], -165, -95)) * step(p[:, 2], 20, 110)) * (.4 + .6 * step(f_h(p), -4, 14)) * hj(p), HMIN), KAIR * step(-p[:, 1], 420, 520))), f_bj(p), 80)
 def f_ai(p): return smax(f_ai1(p), -f_h(p), 8)
 # --- AS
 tz = lambda d: curve(d, 14)
@@ -126,8 +146,8 @@ from scipy.ndimage import gaussian_filter
 ga_, gy_ = np.arange(-120, 661, 2.0), np.arange(-1160, 281, 2.0); GA, GY = np.meshgrid(ga_, gy_, indexing="ij"); dg_ = d2(np.abs(GA).ravel(), GY.ravel()).reshape(GA.shape); spl = RectBivariateSpline(ga_, gy_, gaussian_filter(dg_, 2.6))      # the plan distance softened 5 m: no facets where the nearest point of the arm jumps
 def d2(a, y): return spl.ev(np.clip(a, -118, 658), np.clip(y, -1158, 278))
 def f_pi0(p):
-    a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; R = 25.0; s1 = (zm(y + 2) - zm(y - 2)) / 4; qx = d2(a, y) + R; qz = np.abs(z - zm(y)) / np.sqrt(1 + s1 * s1) - TH(y) / 2 + R; return np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - R
-KPI = float(os.environ.get("KPI", 62))                                    # PI | BJ blend radius (12-04: 62 swelled the arm at the joint)
+    a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; R = 25.0; s1 = (zm(y + 2) - zm(y - 2)) / 4; qx = d2(a, y) + R; qz = np.abs(z - zm(y)) / np.sqrt(1 + s1 * s1) - TH(y) / 2 - (PIF / 2 * (1 - step(f_bj(p), 0, PIL)) if PIF > 0 else 0) + R; return np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - R
+KPI = float(os.environ.get("KPI", 62)); PIF, PIL = float(os.environ.get("PIF", 0)), float(os.environ.get("PIL", 120))   # PIF / PIL (12-04): PI flares like a funnel / cone to the arm thickness within PIL m of BJ                                    # PI | BJ blend radius (12-04: 62 swelled the arm at the joint)
 f_pi = lambda p: smin(f_pi0(p), f_bj(p), KPI)
 # --- meshing
 def mesh(f, lo, hi, cell=CELL, sym=False):
