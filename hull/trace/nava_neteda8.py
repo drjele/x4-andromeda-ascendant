@@ -121,6 +121,14 @@ soft_ = lambda x, r: r * np.logaddexp(0, x / r)
 lt = curve({160: 190, 225: 150, 250: 104, 290: 36, 330: -22, 360: -60, 395: -83, 430: -76, 470: -38, 500: 4, 530: 48, 560: 88, 640: 170}, 26)
 GW0, GW1, GCB = float(os.environ.get("GW0", 320)), float(os.environ.get("GW1", 480)), float(os.environ.get("GCB", 0))   # 12-04 round: golf-club span (full inboard of GW0, none outboard of GW1) and a mid-span bow GCB (crescent trailing edge seen from above)
 ab2 = lambda a, y: ab(a) + soft_((-(GC0 + GCB * np.sin(np.pi * np.clip((a - 190) / 360, 0, 1))) - y) * GS, 12) * step(-a, -GW1, -GW0)   # GC0 / GS (12-04 golf club: flat aft, then a steep turn up into deck + hull; 230 / .3 before)                                 # the underside rises aft at the root, as in the references
+LIFTF = os.environ.get("LIFT")                                            # LIFT (2026-12-11, Adrian: the AI underside raised onto the reference bodies): npz grid gx (S-side x), gy, L (m) from
+if LIFTF:                                                                  # pilot_ai_deformare.py, added to the underside height (the hangar lip rises with it); off = v347 exactly
+    from scipy.interpolate import RegularGridInterpolator as _RGI
+    _lg = np.load(LIFTF); _li = _RGI((_lg["gx"], _lg["gy"]), _lg["L"], bounds_error=False, fill_value=0.0)
+    def lift_ai(a, y):
+        A, Yb = np.broadcast_arrays(np.asarray(a, float), np.asarray(y, float)); return _li(np.c_[-A.ravel(), Yb.ravel()]).reshape(A.shape)
+else: lift_ai = lambda a, y: 0.0
+_ab2 = ab2; ab2 = lambda a, y: _ab2(a, y) + lift_ai(a, y)
 def f_ai0(p):                                                              # the leading edge leans forward from the lower lip (le) to the roof (lt, flush with the brow)
     a, y, z = p[:, 0], p[:, 1], p[:, 2]; b, t = ab2(a, y), at(a) - drop(y); fr = le(a) + (lt(a) - le(a)) * step((z - b) / (t - b), .15, .85)
     tr = te(a) - TE_EXT * (1 - step(a, 190, 330)) * (1 - TEZ * step(z, 70, 135))
@@ -128,7 +136,7 @@ def f_ai0(p):                                                              # the
     if TVD > 0: uv = np.clip(2 * (z - b) / np.maximum(t - b, 10) - 1, -1, 1); tr = tr - TVD * (1 - np.abs(uv) ** TVP)   # TVD / TVP (12-04 round): the trailing edge a V lying on its side, tip aft at mid height, rounded (no scoop)   # TEZ (12-04 bis): the extension only low down, no hump under the AS root                              # 12-04 option 2: the trailing edge runs aft at the root, into the deck, no groove
     f = smax((z - t) * slp(at, a), (y - fr) * slp(lt, a), 36); g = smax((b - z) * slp(ab, a), (tr - y) * slp(te, a), 80 + TE_EXT * .4 * (1 - step(a, 190, 330)))
     if GAI > 0:                                                            # GAI (12-04 round, guides approved): the aft end built from the guides - one crescent in plan,
-        b0 = ab(a); H = np.maximum(t - b0, 20); zc = b0 + G_ZK * H; hz = np.where(z > zc, t - zc, zc - b0)   # a super-ellipse in each x plane from the roof to the underside, tangent to both
+        b0 = ab(a) + lift_ai(a, y); H = np.maximum(t - b0, 20); zc = b0 + G_ZK * H; hz = np.where(z > zc, t - zc, zc - b0)   # a super-ellipse in each x plane from the roof to the underside, tangent to both
         tc = np.clip((a - G_A0) / (G_A1 - G_A0), 0, 1); yt = G_TE0 + (G_TE1 - G_TE0) * tc - G_TEB * np.sin(np.pi * tc); v = (z - zc) / hz
         Lq = H * (G_LK + (G_LB - G_LK) * step(-v, -G_LW, G_LW)); u = np.maximum(1 - (y - yt) / Lq, 0); F = (np.power(u ** G_NE + np.abs(v) ** G_NE, 1 / G_NE) - 1) * np.minimum(G_LK * H, (1 - G_ZK) * H) * .8
         F = smax(F, (b0 - z) * slp(ab, a), 20); return smax(smax(f, F, 24), smax(168 - a, a - 572, 1), 50)

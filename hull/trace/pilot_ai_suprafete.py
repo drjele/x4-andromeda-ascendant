@@ -7,7 +7,7 @@
 # bottom (lowest z within 15 m of the body wall). Each segment between two corners is refitted as a clamped cubic spline with its ends pinned (the
 # marching-cubes noise of the v347 roof filtered out, the corners untouched) and resampled by arc length to SEG points; SY: the rows then smoothed across
 # the stations (gaussian, SY stations; 0 = off). YMIN / YMAX (default -425 / -200): the stations used; aft of -425 the approved crescent end stays v347.
-# Writes A.npz / B.npz (v, t), ghidaje_randuri.npz and metrics.json (fit to the guides, crease between triangles away from the end rims, longest edge).
+# Writes B.brep (the exact surface, for pilot_ai_piesa.py), A.npz / B.npz (v, t), ghidaje_randuri.npz and metrics.json (fit to the guides, crease between triangles away from the end rims, longest edge).
 import json
 import os
 import sys
@@ -89,7 +89,7 @@ for row in D:
         for i, p in enumerate(pts): arr.SetValue(i + 1, gp_Pnt(*map(float, p)))
         it = GeomAPI_Interpolate(arr, False, 1e-6); it.Perform(); w.Add(BRepBuilderAPI_MakeEdge(it.Curve()).Edge())
     loft.AddWire(w.Wire())
-loft.Build(); shape = loft.Shape(); BRepMesh_IncrementalMesh(shape, DEF, False, E("ANG", .04), True); VB, TB = [], []; base = 0; ex = TopExp_Explorer(shape, TopAbs_FACE)
+loft.Build(); shape = loft.Shape(); from OCP.BRepTools import BRepTools; BRepTools.Write_s(shape, f"{OD}/B.brep"); BRepMesh_IncrementalMesh(shape, DEF, False, E("ANG", .04), True); VB, TB = [], []; base = 0; ex = TopExp_Explorer(shape, TopAbs_FACE)
 while ex.More():
     f = TopoDS.Face(ex.Current()); loc = TopLoc_Location(); tri = BRep_Tool.Triangulation_s(f, loc)
     if tri is not None:
