@@ -37,6 +37,22 @@ BSE = float(os.environ.get("BSE", 0))   # BSE (12-04 round, variant): the rear l
 if BSE > 0:
     _sm = lambda x, lo, hi: (lambda q: q * q * (3 - 2 * q))(np.clip((x - lo) / (hi - lo), 0, 1)); _y = G[..., 1].copy(); BDZ, BDY = float(os.environ.get("BDZ", 50)), float(os.environ.get("BDY", 66))
     G[..., 2] -= BSE * BDZ * _sm(-_y, 900, 1300); G[..., 1] += BSE * BDY * _sm(-_y, 1100, 1448) ** 2; C = G.mean(1); print("BSE bucla: varf y", round(float(C[:, 1].min()), 1))
+LRU, LRL, LRK = (float(os.environ.get(k, d)) for k, d in (("LRU", 1050), ("LRL", 760), ("LRK", 940))); LRW = [float(q) for q in os.environ.get("LRW", "95,104").split(",")]   # LOOPR blends: upper / lower leg length, where the lower arm starts to flatten, its widths at y -800 and -640
+LOOPR = os.environ.get("LOOPR")                                            # LOOPR=<npz of axa_bucla.py> (12-28, v351, Adrian: the rear loop on the reference): the rows aft of y -440 (upper) / -470 (lower) moved onto the
+if LOOPR:                                                                  # reference centre line and half axes, the PS end and the lower arm ahead as before; row count and point order kept
+    _r = np.load(LOOPR); _s3 = lambda x, lo, hi: (lambda q: q ** 3 * (q * (6 * q - 15) + 10))(np.clip((x - lo) / (hi - lo), 0, 1)); _rc = gaussian_filter1d(_r["c"], 5, axis=0, mode="nearest")
+    def _fr(c): h = np.gradient(gaussian_filter1d(c, 3, axis=0, mode="nearest"), axis=0); h /= np.linalg.norm(h, axis=1)[:, None]; e = np.array([1., 0, 0]) - h * h[:, :1]; e /= np.linalg.norm(e, axis=1)[:, None]; return e, np.cross(h, e)
+    _al = lambda c: np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; ia = np.where(up_ & (C[:, 1] < -440))[0][0]; ib = np.where((np.arange(1288) > i0) & (C[:, 1] > -470))[0]; ib = ib[0] if len(ib) else 1287
+    _C = C[ia:ib + 1]; _E, _F = _fr(_C); _ap = np.argmin(_C[:, 1]); _ra = np.argmin(_rc[:, 1]); _N = np.empty_like(_C); _sr, _so = _al(_rc), _al(_C)
+    for sl_, rl_ in ((slice(0, _ap + 1), slice(0, _ra + 1)), (slice(_ap, None), slice(_ra, None))):   # each leg by its share of the way from y -440 to the apex
+        a_, b_ = _rc[rl_], _sr[rl_]; o_ = _so[sl_]; f_ = (o_ - o_[0]) / (o_[-1] - o_[0]); lo_ = b_[np.argmin(np.abs(a_[:, 1] + 440))] if sl_.start == 0 else b_[0]; hi_ = b_[-1] if sl_.start == 0 else b_[np.argmin(np.abs(a_[:, 1] - max(-470, a_[-1, 1])))]
+        _N[sl_] = np.stack([np.interp(lo_ + f_ * (hi_ - lo_), _sr, _rc[:, k_]) for k_ in range(3)], 1)
+    _w = np.where(np.arange(len(_C)) <= _ap, _s3(-_C[:, 1], 440, LRU), _s3(-_C[:, 1], 470, LRL))[:, None]; _N = _C * (1 - _w) + _N * _w; _N[:] = gaussian_filter1d(_N, 4, axis=0, mode="nearest") * _w + _N * (1 - _w); _e, _f = _fr(_N)
+    X_ = G[ia:ib + 1] - _C[:, None]; xe, xf = (X_ * _E[:, None]).sum(2), (X_ * _F[:, None]).sum(2); xe, xf = (gaussian_filter1d(q_ / np.maximum(np.ptp(q_, axis=1), 1)[:, None] * 2, 1, axis=0) for q_ in (xe, xf)); q_ = _al(_N); q_ = q_ / q_[-1]; m_ = q_[_ap]
+    ha0, hb0 = np.ptp((X_ * _E[:, None]).sum(2), axis=1) / 2, np.ptp((X_ * _F[:, None]).sum(2), axis=1) / 2; ha1 = PchipInterpolator([0, m_ - .1, m_, m_ + .1, 1], [35.5, 34.5, 36.5, 33, 34])(q_); hb1 = PchipInterpolator([0, m_ - .12, m_, m_ + .14, 1], [28.5, 26.5, 32, 44.5, 49])(q_)
+    ha, hb = ha0 * (1 - _w[:, 0]) + ha1 * _w[:, 0], hb0 * (1 - _w[:, 0]) + hb1 * _w[:, 0]; n_ = np.hypot(xe, xf); cu, su = xe / n_, xf / n_; ell = _N[:, None] + (cu * ha[:, None])[..., None] * _e[:, None] + (su * hb[:, None])[..., None] * _f[:, None]
+    old = _N[:, None] + xe[..., None] * ha[:, None, None] * _e[:, None] + xf[..., None] * hb[:, None, None] * _f[:, None]; G[ia:ib + 1] = old * (1 - _w[..., None]) + ell * _w[..., None]; C = G.mean(1)
+    i0 = np.where((C[:, 1] < -1200) & (C[:, 2] < 168))[0][0]; i1 = np.where((np.arange(1288) > i0) & (C[:, 1] > -1080))[0][0]; i2 = np.where((np.arange(1288) > i0) & (C[:, 1] > -640))[0][0]; print("LOOPR bucla: randuri", ia, ib, "varf y", round(float(G[..., 1].min()), 1), "i0 i1 i2", i0, i1, i2)
 ctrl = np.array([[577, -450, -221], [591, -300, -241], [599, -150, -258], [602, 0, -270], [598, 150, -279], [590, 300, -283], [579, 450, -281], [566, 600, -276], [550, 750, -270], [527, 900, -264], [502, 1050, -259], [479, 1200, -255], [467, 1270, -257], [455, 1330, -263]], float)
 P = np.vstack([C[i0:i2:20], ctrl]); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; cs = CubicSpline(s, P); ss = np.arange(0, s[-1], 4.0); path = cs(ss); sm = gaussian_filter1d(path, 30, axis=0, mode="nearest")
 w = np.clip((path[:, 1] + 800) / 250, 0, 1) * np.clip((s[-1] - ss) / 250, 0, 1); w = w * w * (3 - 2 * w); path = path * (1 - w)[:, None] + sm * w[:, None]
@@ -47,11 +63,11 @@ def axes(row):                                                             # wid
     X = row - row.mean(0); u, sv, vt = np.linalg.svd(X); return vt[0], np.ptp(X @ vt[0]) / 2, np.ptp(X @ vt[1]) / 2
 A0, B0, ph = np.zeros(len(path)), np.zeros(len(path)), np.zeros(len(path))
 for i, r in enumerate(near): wd, A0[i], B0[i] = axes(G[r]); ph[i] = np.arctan2(wd @ e2[i], wd @ e1[i])
-ph = np.unwrap(2 * ph) / 2; k1 = np.where(path[:, 1] > -1080)[0]; k1 = k1[k1 > 20][0]; A0[k1:], B0[k1:], = A0[k1], B0[k1]; ph[k1:] = ph[k1]
+ph = np.unwrap(2 * ph) / 2; k1 = np.where(path[:, 1] > (-LRK if LOOPR else -1080))[0]; k1 = k1[k1 > 20][0]; A0[k1:], B0[k1:], = A0[k1], B0[k1]; ph[k1:] = ph[k1]
 tgt = np.array([.80, 0, -.60]); pt = np.arctan2(e2 @ tgt, e1 @ tgt); pt = pt + np.pi * np.round((ph[k1] - pt) / np.pi); pt = np.unwrap(2 * pt) / 2; pt += np.pi * np.round((ph[k1] - pt[k1 + 80]) / np.pi)
 step = lambda x, lo, hi: (lambda q: q ** 3 * (q * (6 * q - 15) + 10))(np.clip((x - lo) / (hi - lo), 0, 1))
 y = path[:, 1]; b = step(ss, ss[k1], ss[k1] + 640); phi = ph * (1 - b) + pt * b; print("rasucire BJ grade", np.degrees(phi[k1]).round(1), "->", np.degrees(phi[-1]).round(1))
-Wt = curve({-1100: 2 * A0[k1], -800: 80, -640: 98, -550: 120, -450: 148, -300: 172, -150: 186, 0: 190, 150: 168, 300: 140, 450: 120, 600: 108, 750: 99, 900: 94, 1050: 90, 1200: 84, 1270: 80, 1332: 74}, 60); Tt = curve({-1100: 2 * B0[k1], -640: 60, -450: 78, -300: 92, -150: 100, 0: 106, 150: 100, 300: 92, 450: 82, 600: 75, 750: 70, 900: 67, 1050: 64, 1200: 60, 1270: 56, 1332: 52}, 60)
+Wt = curve({-1100: 2 * A0[k1], -800: LRW[0] if LOOPR else 80, -640: LRW[1] if LOOPR else 98, -550: 120, -450: 148, -300: 172, -150: 186, 0: 190, 150: 168, 300: 140, 450: 120, 600: 108, 750: 99, 900: 94, 1050: 90, 1200: 84, 1270: 80, 1332: 74}, 60); Tt = curve({-1100: 2 * B0[k1], -640: 60, -450: 78, -300: 92, -150: 100, 0: 106, 150: 100, 300: 92, 450: 82, 600: 75, 750: 70, 900: 67, 1050: 64, 1200: 60, 1270: 56, 1332: 52}, 60)
 bb = step(ss, ss[k1], ss[k1] + 350); A = A0 * (1 - bb) + Wt(y) / 2 * bb; B = B0 * (1 - bb) + Tt(y) / 2 * bb; N = 2 + 2.2 * step(ss, ss[k1], ss[k1] + 700)
 U = e1 * np.cos(phi)[:, None] + e2 * np.sin(phi)[:, None]; W = np.cross(tan, U)
 def sweep(path, U, W, A, B, N, th):
@@ -114,6 +130,7 @@ def f_etaj(p):
     if ES_H > 0: f = smax(f, z - (ES_Z0 - ES_A * a + ES_H * (np.sqrt(np.maximum(y + 785, 0) / ES_L + ESE) - np.sqrt(ESE))), 30)   # ESE (12-04 clean): no infinite slope at the end, it cracked the top edge   # rear taper (12-04, REFERINTA x-sections): the top falls to the end on a curve, no flat end wall
     if EU > 0 and ECR > 0: f = smax(f, -782 - y - (z - 60) * .10, ECR)     # 12-04 clean: one round end cap after the taper (two blends left a ledge at z ~92)
     ch = smax(a - wc(y), 92 - y, 34); return smax(f, -ch, 18)
+KY0 = float(os.environ.get("KY0", 420))                                    # KY0 (12-28, v351): where the AI | body fillet starts to grow to KAIR (full 100 m aft)
 KEC, KAIR = float(os.environ.get("KEC", 32)), float(os.environ.get("KAIR", 0)); KEY0 = float(os.environ.get("KEY0", 480))   # KEY0 (12-04 round): where the small aft deck | hull radius starts (full 100 m later)   # 12-04: aft of y -480 the deck | hull blend grows to KEC; AI | body joint at least KAIR there (0 = as before)
 f_body = lambda p: smin(f_corp(p), f_etaj(p), kh(p[:, 1], 18 + 14 * step(-p[:, 1], -110, 40) + (KEC - 32) * step(-p[:, 1], KEY0, KEY0 + 140 * (KEY0 == 480) + 100 * (KEY0 != 480))))
 # --- AI
@@ -139,6 +156,8 @@ if LIFTF:                                                                  # pil
             return np.where(ok, np.maximum(_lb.ev(np.clip(q, _lg["gx"][0], _lg["gx"][-1]), np.clip(r, _lg["gy"][0], _lg["gy"][-1])), 0), 0.0)
 else: lift_ai = lambda a, y: 0.0
 _ab2 = ab2; ab2 = lambda a, y: _ab2(a, y) + lift_ai(a, y)
+GTR = int(os.environ.get("GTR", 0))                                         # GTR=1 (12-28, v351, Adrian: the wing's aft end on the reference): the trailing edge follows te (the reference edge, y -512 .. -441) instead of the longer crescent
+te_r = curve({160: -575, 200: -548, 240: -512, 280: -477, 320: -460, 360: -446, 400: -439, 430: -437, 480: -441, 520: -452, 560: -474, 640: -508}, 26)   # read off the reference x-sections
 def f_ai0(p):                                                              # the leading edge leans forward from the lower lip (le) to the roof (lt, flush with the brow)
     a, y, z = p[:, 0], p[:, 1], p[:, 2]; b, t = ab2(a, y), at(a) - drop(y); fr = le(a) + (lt(a) - le(a)) * step((z - b) / (t - b), .15, .85)
     tr = te(a) - TE_EXT * (1 - step(a, 190, 330)) * (1 - TEZ * step(z, 70, 135))
@@ -147,7 +166,7 @@ def f_ai0(p):                                                              # the
     f = smax((z - t) * slp(at, a), (y - fr) * slp(lt, a), 36); g = smax((b - z) * slp(ab, a), (tr - y) * slp(te, a), 80 + TE_EXT * .4 * (1 - step(a, 190, 330)))
     if GAI > 0:                                                            # GAI (12-04 round, guides approved): the aft end built from the guides - one crescent in plan,
         b0 = ab(a) + lift_ai(a, y); H = np.maximum(t - b0, 20); zc = b0 + G_ZK * H; hz = np.where(z > zc, t - zc, zc - b0)   # a super-ellipse in each x plane from the roof to the underside, tangent to both
-        tc = np.clip((a - G_A0) / (G_A1 - G_A0), 0, 1); yt = G_TE0 + (G_TE1 - G_TE0) * tc - G_TEB * np.sin(np.pi * tc); v = (z - zc) / hz
+        tc = np.clip((a - G_A0) / (G_A1 - G_A0), 0, 1); yt = te_r(a) if GTR else G_TE0 + (G_TE1 - G_TE0) * tc - G_TEB * np.sin(np.pi * tc); v = (z - zc) / hz
         glw = G_LW + (EALW - G_LW) * (1 - step(a, 300, 380)) if EALW > 0 else G_LW; Lq = H * (G_LK + (G_LB - G_LK) * step(-v, -glw, glw)); dy = np.maximum(yt - y, 0); dy = dy * dy / (dy + EAXW) * (EAX > 0) * (1 - step(a, 300, 380)); u = np.maximum(1 - (y - yt) / Lq + dy * (1 / (H * G_LK) - 1 / Lq), 0); F = (np.power(u ** G_NE + np.abs(v) ** G_NE, 1 / G_NE) - 1) * np.minimum(G_LK * H, (1 - G_ZK) * H) * .8
         F = smax(F, (b0 - z) * slp(ab, a), 20); return smax(smax(f, F, 24), smax(168 - a, a - 572, 1), 50)
     return smax(smax(f, g, 24 + (TRR - 24) * step(-y, 380, 440)), smax(168 - a, a - 572, 1), 50)   # TRR (12-04 round): aft, the roof | trailing edge rounded, no sharp rear edge
@@ -166,7 +185,7 @@ if HGD:
     hgu = lambda a, y: _fU(np.c_[np.clip(a, 150, 468), np.clip(y, -260, 80)])
 f_aic = lambda p: smax(f_ai0(p), -f_h(p), max(24 * HH, HMIN) if HH < 1 else 24)
 hj = lambda p: 1 - (1 - HJ) * step(-p[:, 1], 150 - HJW, 150 + HJW) * step(p[:, 1], -515 - HJW, -515 + HJW) * (1 - step(p[:, 2], 130 - HJW, 130 + HJW))   # hangar band: AI | hull joint scaled by HJ
-def f_ai1(p): return (smin3 if ABJ2 else smin)((smin3 if AIC2 else smin)(f_aic(p), f_body(p), np.maximum(np.maximum((84 - (62 - 40 * step(-p[:, 1], 380, 480) - 14 * step(p[:, 1], -165, -95)) * step(p[:, 2], 20, 110)) * (.4 + .6 * step(f_h(p), -4, 14)) * hj(p), HMIN), KAIR * step(-p[:, 1], 420, 520))), f_bj(p), 80)   # ABJ2 (12-04 round): AI | lower arm fillet C2
+def f_ai1(p): return (smin3 if ABJ2 else smin)((smin3 if AIC2 else smin)(f_aic(p), f_body(p), np.maximum(np.maximum((84 - (62 - 40 * step(-p[:, 1], 380, 480) - 14 * step(p[:, 1], -165, -95)) * step(p[:, 2], 20, 110)) * (.4 + .6 * step(f_h(p), -4, 14)) * hj(p), HMIN), KAIR * step(-p[:, 1], KY0, KY0 + 100))), f_bj(p), 80)   # ABJ2 (12-04 round): AI | lower arm fillet C2
 def f_h(p, _f=f_h):
     h = _f(p)
     if not HGD: return h
@@ -182,26 +201,34 @@ f_as = (lambda p: smin(smin(f_as0(p), f_body(p), 60), f_bs(p), 34)) if ASB <= 0 
 ASAI, HGZ = float(os.environ.get("ASAI", 0)), float(os.environ.get("HGZ", 25))   # ASAI (12-04): the AS root blends into the lower wing too (C2, radius ASAI), no edge between AI and AS
 if ASAI > 0: _fas = f_as; f_as = lambda p: smin3(_fas(p), f_ai1(p), ASAI)
 # --- PI + ARCU: a plate of constant rounding over a plan outline, along a mid height; PI outline from grannyte
+PIR = int(os.environ.get("PIR", 0))                                         # PIR=1 (12-28, v351, Adrian: the lower plate on the reference 146_C): a long pointed tongue to y 452 and two round tubes (32 x 41 m half axes) close under the hull; 0 = the grannyte plate
 zm = curve({200: -322, 120: -326, 60: -323, 0: -319, -60: -310, -120: -298, -180: -287, -240: -280, -300: -272, -360: -259, -420: -239, -480: -214, -540: -186, -600: -152, -660: -119, -720: -96, -780: -84, -840: -80, -880: -76, -925: -65, -975: -48, -1010: -36}, 45); TH = curve({200: 60, 60: 70, 0: 70, -60: 68, -120: 63, -240: 56, -400: 52, -850: 52, -905: 44, -950: 24, -1000: 24}, 24)
-cen = np.array([[0, -60], [52, -90], [97, -130], [116, -180], [128, -240], [141, -300], [155, -360], [170, -420], [189, -480], [212, -540], [243, -600], [282, -660], [323, -720], [370, -780], [414, -826], [452, -872], [478, -914], [492, -944]], float); cq = np.r_[0, np.cumsum(np.linalg.norm(np.diff(cen, axis=0), axis=1))]; ca = CubicSpline(cq, cen)(np.arange(0, cq[-1], 2)); ca = gaussian_filter1d(ca, 12, axis=0, mode="nearest"); hwid = np.interp(ca[:, 1], [-950, -900, -840, -600, -300, -180, -110], [12, 28, 35, 34, 34, 42, 56]); hwid = gaussian_filter1d(hwid, 14, mode="nearest"); ta = cKDTree(ca); tca = np.gradient(ca, axis=0); tca /= np.linalg.norm(tca, axis=1)[:, None]; hsl = np.gradient(hwid) / 2
+if PIR:
+    zm = curve({500: -312, 440: -312, 380: -311, 300: -307, 200: -306, 120: -306, 60: -304, 0: -297, -80: -273, -160: -244, -240: -211, -320: -177, -400: -147, -500: -121, -600: -108, -700: -101, -800: -98, -900: -92}, 45); TH = curve({470: 14, 452: 18, 440: 34, 410: 48, 380: 58, 300: 72, 200: 77, 60: 80, 0: 80, -900: 80}, 14)
+cen = np.array([[0, -60], [52, -90], [97, -130], [116, -180], [128, -240], [141, -300], [155, -360], [170, -420], [189, -480], [212, -540], [243, -600], [282, -660], [323, -720], [370, -780], [414, -826], [452, -872], [478, -914], [492, -944]], float); cen = np.array([[92, 0], [112, -45], [130, -90], [155, -160], [181, -240], [210, -320], [240, -400], [281, -500], [337, -600], [407, -700], [466, -770], [506, -812]], float) if PIR else cen; cq = np.r_[0, np.cumsum(np.linalg.norm(np.diff(cen, axis=0), axis=1))]; ca = CubicSpline(cq, cen)(np.arange(0, cq[-1], 2)); ca = gaussian_filter1d(ca, 12, axis=0, mode="nearest"); hwid = np.interp(ca[:, 1], [-950, -900, -840, -600, -300, -180, -110], [12, 28, 35, 34, 34, 42, 56]); hwid = np.interp(ca[:, 1], [-812, -300, -160, -80, 0], [33, 32, 34, 40, 46]) if PIR else hwid; hwid = gaussian_filter1d(hwid, 14, mode="nearest"); ta = cKDTree(ca); tca = np.gradient(ca, axis=0); tca /= np.linalg.norm(tca, axis=1)[:, None]; hsl = np.gradient(hwid) / 2
 pw = curve({-200: 160, -120: 151, -60: 136, 0: 119, 60: 99, 120: 73, 150: 55, 170: 38, 182: 22, 188: 4}, 8); pin = curve({-60: -40, -90: 10, -120: 40, -180: 72, -240: 94}, 25)
+if PIR:                                                                     # plan outline of the tongue, a smooth curve through the reference's half widths, and its signed distance
+    from matplotlib.path import Path as _PaT
+    _ow = np.array([[0, 453], [10, 451], [21, 443], [32, 428], [45, 404], [57, 380], [70, 342], [84, 300], [107, 200], [127, 120], [140, 60], [148, 0], [150, -50], [146, -110], [130, -170], [80, -220], [0, -235]], float); _ow = np.vstack([_ow[:0:-1] * [-1, 1], _ow]); _oq = np.r_[0, np.cumsum(np.linalg.norm(np.diff(_ow, axis=0), axis=1))]; _oc = PchipInterpolator(_oq, _ow)(np.arange(0, _oq[-1], 1.0)); _oc = gaussian_filter1d(_oc, 12, axis=0, mode="nearest"); _ot, _op = cKDTree(_oc), _PaT(_oc)
+    def og_ref(a, y): q = np.stack([np.ravel(a), np.ravel(y)], 1); d_ = _ot.query(q, workers=4)[0]; return smax(np.where(_op.contains_points(q), -d_, d_), -8 - .55 * np.sqrt(q[:, 0] ** 2 + 3600) - q[:, 1], 40)
 def d2(a, y):                                                              # plan distance, negative inside: arm bands joined to the PI ogive
     def arm(q):
         P2 = np.stack([q, y], 1); dd, i = ta.query(P2, workers=4); t2 = tca[i]; w2 = P2 - ca[i]; al = np.clip((w2 * t2).sum(1), -1.2, 1.2); al = np.where((i == 0) | (i == len(ca) - 1), np.minimum(np.maximum(al, np.where(i == 0, 0, -1.2)), np.where(i == 0, 1.2, 0)), al); return np.linalg.norm(w2 - t2 * al[:, None], axis=1) - (hwid[i] + al * hsl[i])
     u, w = np.maximum(a / 152, 1e-6), np.maximum(np.abs(y + 62) / 250, 1e-6); m = 1.9; q = (u ** m + w ** m) ** (1 / m); og = (q - 1) / np.hypot((u / q) ** (m - 1) / 152, (w / q) ** (m - 1) / 250)
+    if PIR: return smin(smin(arm(a), arm(-a), 40), og_ref(a, y), 36)
     og = smax(og, -50 - .62 * np.sqrt(a * a + 4000) - y, 50); return smin(smin(arm(a), arm(-a), 60), og, 70)
 from scipy.interpolate import RectBivariateSpline
 from scipy.ndimage import gaussian_filter
-ga_, gy_ = np.arange(-120, 661, 2.0), np.arange(-1160, 281, 2.0); GA, GY = np.meshgrid(ga_, gy_, indexing="ij"); dg_ = d2(np.abs(GA).ravel(), GY.ravel()).reshape(GA.shape); spl = RectBivariateSpline(ga_, gy_, gaussian_filter(dg_, 2.6))      # the plan distance softened 5 m: no facets where the nearest point of the arm jumps
-def d2(a, y): return spl.ev(np.clip(a, -118, 658), np.clip(y, -1158, 278))
+ga_, gy_ = np.arange(-120, 661, 2.0), np.arange(-1160, 511 if PIR else 281, 2.0); GA, GY = np.meshgrid(ga_, gy_, indexing="ij"); dg_ = d2(np.abs(GA).ravel(), GY.ravel()).reshape(GA.shape); spl = RectBivariateSpline(ga_, gy_, gaussian_filter(dg_, 2.6))      # the plan distance softened 5 m: no facets where the nearest point of the arm jumps
+def d2(a, y): return spl.ev(np.clip(a, -118, 658), np.clip(y, -1158, 508 if PIR else 278))
 _P2 = np.stack([np.abs(GA).ravel(), GY.ravel()], 1); _hw = hwid[ta.query(_P2, workers=4)[1]].reshape(GA.shape)      # 12-04 round (Fable S2): half width of the nearest U arm
-_u, _w = np.maximum(np.abs(GA) / 152, 1e-6), np.maximum(np.abs(GY + 62) / 250, 1e-6); _og = ((_u ** 1.9 + _w ** 1.9) ** (1 / 1.9) - 1) * 152; _og = np.maximum(_og, -50 - .62 * np.sqrt(GA * GA + 4000) - GY)
+_u, _w = np.maximum(np.abs(GA) / 152, 1e-6), np.maximum(np.abs(GY + 62) / 250, 1e-6); _og = ((_u ** 1.9 + _w ** 1.9) ** (1 / 1.9) - 1) * 152; _og = np.maximum(_og, -50 - .62 * np.sqrt(GA * GA + 4000) - GY); _og = og_ref(np.abs(GA), GY).reshape(GA.shape) if PIR else _og
 spl_hw = RectBivariateSpline(ga_, gy_, gaussian_filter(_hw, 2.6)); spl_wa = RectBivariateSpline(ga_, gy_, gaussian_filter(np.clip(_og / 60, 0, 1), 3))   # weight 1 on the arms, 0 on the ogive plate
 
 def f_pi0(p):
-    a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; R = 25.0; s1 = (zm(y + 2) - zm(y - 2)) / 4; qx = d2(a, y) + R; hz = TH(y) / 2 + (PIF / 2 * (1 - step(f_bj(p), 0, PIL)) if PIF > 0 else 0); qz = np.abs(z - zm(y)) / np.sqrt(1 + s1 * s1) - hz + R; fb = np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - R
+    a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; s1 = (zm(y + 2) - zm(y - 2)) / 4; hz = TH(y) / 2 + (PIF / 2 * (1 - step(f_bj(p), 0, PIL)) if PIF > 0 else 0); R = np.minimum(36.0, hz) if PIR else 25.0; qx = d2(a, y) + R; qz = np.abs(z - zm(y)) / np.sqrt(1 + s1 * s1) - hz + R; fb = np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - R
     if PIE <= 0: return fb
-    ac, yc = np.clip(a, -118, 658), np.clip(y, -1158, 278); hw = np.maximum(spl_hw.ev(ac, yc), 8); wa = PIE * np.clip(spl_wa.ev(ac, yc), 0, 1)   # PIE (12-04 round): the U arms an ellipse, no flat top / bottom
+    ac, yc = np.clip(a, -118, 658), np.clip(y, -1158, 508 if PIR else 278); hw = np.maximum(spl_hw.ev(ac, yc), 8); wa = PIE * np.clip(spl_wa.ev(ac, yc), 0, 1)   # PIE (12-04 round): the U arms an ellipse, no flat top / bottom
     u = np.maximum(d2(a, y) + hw, 0) / hw; v = (np.abs(z - zm(y)) / np.sqrt(1 + s1 * s1)) / hz; fe = (np.sqrt(u * u + v * v) - 1) * np.minimum(hw, hz); return fb + wa * (fe - fb)
 KPI = float(os.environ.get("KPI", 62)); PIF, PIL = float(os.environ.get("PIF", 0)), float(os.environ.get("PIL", 120)); PIE = float(os.environ.get("PIE", 0)); HVS, HVA = float(os.environ.get("HVS", 0)), float(os.environ.get("HVA", 30)); TVD, TVP = float(os.environ.get("TVD", 0)), float(os.environ.get("TVP", 1.4)); TRR = float(os.environ.get("TRR", 24)); AIC2 = int(os.environ.get("AIC2", 0)); GAI = int(os.environ.get("GAI", 0)); ABJ2 = int(os.environ.get("ABJ2", 0)); G_TE0, G_TE1, G_TEB, G_A0, G_A1, G_LK, G_LB, G_ZK, G_NE, G_LW = (float(os.environ.get(k, d)) for k, d in (("G_TE0", -580), ("G_TE1", -435), ("G_TEB", 20), ("G_A0", 200), ("G_A1", 490), ("G_LK", .4), ("G_LB", 1.1), ("G_ZK", .6), ("G_NE", 2.4), ("G_LW", .35))); TCD, TC0, TC1 = float(os.environ.get("TCD", 0)), float(os.environ.get("TC0", 190)), float(os.environ.get("TC1", 520))   # PIF / PIL (12-04): PI flares like a funnel / cone to the arm thickness within PIL m of BJ                                    # PI | BJ blend radius (12-04: 62 swelled the arm at the joint)   # G_*: guide values of ghidaje_ai.py (GAI)
 f_pi = lambda p: smin(f_pi0(p), f_bj(p), KPI)
@@ -261,7 +288,7 @@ asm, rest = part(rest, lambda p: np.minimum(np.minimum(np.minimum(f_body(p), f_a
 def b_aib(p): w, q = step(p[:, 1], -300, -150), step(p[:, 2], 0, 40); return (1 - w) * b_ai(p) + w * (q * b_st(p) + (1 - q) * (f_body(p) - f_aic(p)))   # aft the confirmed plane, ahead and low the middle of the fillet
 aim, rest = part(rest, b_aib); etm, com = part(rest, lambda p: (lambda w: (f_corp(p) - f_etaj(p)) * w + (p[:, 2] - 34) * (1 - w))(step(p[:, 1], -330, -200)))
 OUT.update({k: grad(f_all, q, True) for k, q in (("H", H), ("AS", asm), ("AI", aim), ("CORP etaj", etm), ("CORP", com))}); bsm, bjm = grad(f_all, bsm), grad(f_all, bjm)
-print("PI + ARCU"); v, t = fast(f_pi, np.array([0, -1104, -380.]), np.array([640, 220, 60.]), CELL, True); bj2, pim = part((v, t), lambda p: f_pi0(p) - f_bj(p)); pQ = lambda p: np.minimum(plane(path[pa], tan[pa])(p), plane(path[pb], -tan[pb])(p)); bj2 = clip(*bj2, lambda p: pQ(p) - 1.5); OUT["PI (ARCU)"] = grad(f_pi, pim, True); bj2 = grad(f_pi, bj2)
+print("PI + ARCU"); v, t = fast(f_pi, np.array([0, -1104, -380.]), np.array([640, 520 if PIR else 220, 60.]), CELL, True); bj2, pim = part((v, t), lambda p: f_pi0(p) - f_bj(p)); pQ = lambda p: np.minimum(plane(path[pa], tan[pa])(p), plane(path[pb], -tan[pb])(p)); bj2 = clip(*bj2, lambda p: pQ(p) - 1.5); OUT["PI (ARCU)"] = grad(f_pi, pim, True); bj2 = grad(f_pi, bj2)
 BSr = BS[:ba + 1].copy(); vb_ = BSr.reshape(-1, 3); gb_ = np.stack([f_bs(vb_ + dv) - f_bs(vb_ - dv) for dv in np.eye(3) * .5], 1); gb_ /= np.maximum(np.linalg.norm(gb_, axis=1), 1e-9)[:, None]; BSr = (vb_ - (f_bs(vb_) * step(-vb_[:, 1], 135, 200))[:, None] * gb_).reshape(BSr.shape)      # the rows run into the implicit part without a step
 PARTS = {"BS": [swp(BSr, True, False), bsm, swp(BS[bbk:], False, False)]}
 qv = d["v"][np.unique(d["t"][d["o"] == n.index("an_brat_fata_S")])] * [-1, 1, 1]; ys = np.arange(880, 1246, 15.0); pc = np.array([(qv[np.abs(qv[:, 1] - t_) < 5].max(0) + qv[np.abs(qv[:, 1] - t_) < 5].min(0)) / 2 for t_ in ys]); fit = [np.polyfit(ys, pc[:, k], 3) for k in range(3)]
@@ -327,13 +354,13 @@ def band(f, pos, L, w, pitch, rib, n0=9):                                   # po
         for v, t in M: V.append(v); T_.append(t + o_); o_ += len(v)
         return np.vstack(V), np.concatenate(T_)
     return cat(R_), cat(B_)
-sa = np.arange(len(ca)) * 2.0; ka0 = np.argmin(np.abs(ca[:, 1] + 150)); ka1 = np.argmin(np.abs(ca[:, 1] + 800)); La = (ka1 - ka0) * 2.0; nca = np.stack([-tca[:, 1], tca[:, 0]], 1); nca *= np.sign(nca[ka0:ka1, 0].mean())
+sa = np.arange(len(ca)) * 2.0; ka0 = np.argmin(np.abs(ca[:, 1] + 150)); ka1 = np.argmin(np.abs(ca[:, 1] + (720 if PIR else 800))); La = (ka1 - ka0) * 2.0; nca = np.stack([-tca[:, 1], tca[:, 0]], 1); nca *= np.sign(nca[ka0:ka1, 0].mean())
 def pos_a(u, c): x = sa[ka0] + u; a_, y_ = np.interp(x, sa, ca[:, 0]), np.interp(x, sa, ca[:, 1]); nx, ny = np.interp(x, sa, nca[:, 0]), np.interp(x, sa, nca[:, 1]); hw = np.interp(x, sa, hwid); th = c / 25.0; e_ = hw - 25 + 25 * np.cos(th); return np.stack([a_ + nx * e_, y_ + ny * e_, zm(y_) + 25 * np.sin(th)], 1)
 wa = lambda u: 14.5 * np.sqrt(np.clip(np.minimum(u, La - u) / 40 + .12, 0, 1))
 NA = band(f_pi, pos_a, La, wa, 15.0, 9.0)
 ang = np.radians(np.linspace(0, 122, 400)); ocx, ocy = 0.0, -30.0; RR = []    # PI: lines at constant distance from the outline
 for q in ang:
-    rr = np.arange(30, 260, 1.0); dd_ = d2(rr * np.sin(q) + ocx, rr * np.cos(q) + ocy); RR.append([rr[np.argmax(dd_ > -dm)] for dm in (46., 32., 18.)])
+    rr = np.arange(30, 500 if PIR else 260, 1.0); dd_ = d2(rr * np.sin(q) + ocx, rr * np.cos(q) + ocy); RR.append([rr[np.argmax(dd_ > -dm)] for dm in (46., 32., 18.)])
 RR = np.array(RR); RR = np.stack([gaussian_filter1d(RR[:, j], 8, mode="nearest") for j in range(3)], 1); mid = np.stack([RR[:, 1] * np.sin(ang), ocy + RR[:, 1] * np.cos(ang)], 1); sp = np.r_[0, np.cumsum(np.linalg.norm(np.diff(mid, axis=0), axis=1))]; Lp = float(np.interp(20, -mid[:, 1] + 60, sp)) if False else float(sp[np.argmax(mid[:, 1] < 20)])
 def pos_p(u, c): x = np.clip(u, 0, sp[-1]); q = np.interp(x, sp, ang); r_ = np.interp(x, sp, RR[:, 1]) + c; a_, y_ = np.abs(r_ * np.sin(q)), ocy + r_ * np.cos(q); return np.stack([np.maximum(a_, .3), y_, zm(y_) + TH(y_) / 2 - 2], 1)
 wp = lambda u: 13.0 * np.sqrt(np.clip((Lp - u) / 60 + .05, 0, 1))
