@@ -89,6 +89,9 @@ wu = curve({-800: 118, -760: 132, -720: 146, -660: 180, -600: 210, -540: 238, -5
 wr2 = curve({-800: 128, -760: 140, -720: 150, -660: 188, -600: 212, -540: 214, -480: 214}, 30)   # aft mid-height half width read off REFERINTA (12-04)
 eb = curve({-800: 28, -400: 28, -200: 38, -60: 38, 0: 34, 60: 30, 120: 22, 180: 18, 300: 12, 420: 5, 520: -5}, 30)
 ek = curve({-800: 0, -380: 0, -220: .06, 40: .06, 160: .25, 520: .25}, 40)
+EFL = float(os.environ.get("EFL", 0))
+EALW = float(os.environ.get("EALW", 0))                                        # EALW: near the hull (|x| < 300, gone at 380) the change of length spread over this much of the half height, G_LW left a toothed line
+EAX, EAXW = float(os.environ.get("EAX", 0)), float(os.environ.get("EAXW", 15))   # EAX (12-28, v350): off the wing tip the field falls by one length above and below its edge line; two lengths (G_LK / G_LB) made the AI | body fillet jump there, a crescent ledge at z ~50
 def f_etaj(p):
     a, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; t, e, r = et(y), we(y), wr(y); zr = np.minimum(62, t - 8)
     if EW > 0:                                                             # 12-04 (REFERINTA y-sections): aft the deck is wider at mid height, no narrow top over a wide lip (the "L")
@@ -102,6 +105,7 @@ def f_etaj(p):
         t = t + EUH * step(-y, EY0, 600); W = np.maximum(wr(y), wu(y)); H = np.maximum(t - EZB, 20); pz = np.maximum(z - EZB, 0)   # EUH: the aft deck taller (12-04 B)   # its widest line at the hull (no narrow top over a lip)
         if EB > 0:                                                         # 12-04 bis: sides bulge out (widest at zc = base + EC of the height), top power EPU (2.5: sides bulge all the way), round below (2)
             zc = EZB + EC * H; dz = z - zc; Hz = np.where(dz > 0, np.maximum(t - zc, 10), 2 * EC * H); pq = np.where(dz > 0, EPU, 2.0)
+            if EFL > 0: dz = np.where(dz < 0, dz * (1 - EFL), dz)             # EFL (12-28, v350): below its widest line the side runs on down to the hull (the references have one side line there; tucked in, it left a crescent ledge at z ~60)
             fu = (np.power(np.power(a / W, 2.0) + np.power(np.abs(dz) / Hz, pq), .5) - 1) * np.minimum(W, np.maximum(t - zc, 10) if EUS else Hz)   # EUS (12-04 clean): one scale above and below zc; Hz jumped there and left a 5 m step on the aft end at z ~92
         else: fu = (np.power(np.power(a / W, EP) + np.power(pz / H, EP), 1 / EP) - 1) * np.minimum(W, H)
         fu = smax(fu, eb(y) - z, kh(y, 20))                               # closed at the deck's own bottom (v327 had none: a wall down to the keel)
@@ -127,6 +131,12 @@ if LIFTF:                                                                  # pil
     _lg = np.load(LIFTF); _li = _RGI((_lg["gx"], _lg["gy"]), _lg["L"], bounds_error=False, fill_value=0.0)
     def lift_ai(a, y):
         A, Yb = np.broadcast_arrays(np.asarray(a, float), np.asarray(y, float)); return _li(np.c_[-A.ravel(), Yb.ravel()]).reshape(A.shape)
+    if int(os.environ.get("LIFTC", 0)):                                   # LIFTC=1 (2026-12-28, v349): the table read as a bicubic spline, no creases along its cells; 0 = linear, v348 exactly
+        from scipy.interpolate import RectBivariateSpline as _RBS
+        _lb = _RBS(_lg["gx"], _lg["gy"], _lg["L"])
+        def lift_ai(a, y):
+            A, Yb = np.broadcast_arrays(np.asarray(a, float), np.asarray(y, float)); q, r = -A, Yb; ok = (q >= _lg["gx"][0]) & (q <= _lg["gx"][-1]) & (r >= _lg["gy"][0]) & (r <= _lg["gy"][-1])
+            return np.where(ok, np.maximum(_lb.ev(np.clip(q, _lg["gx"][0], _lg["gx"][-1]), np.clip(r, _lg["gy"][0], _lg["gy"][-1])), 0), 0.0)
 else: lift_ai = lambda a, y: 0.0
 _ab2 = ab2; ab2 = lambda a, y: _ab2(a, y) + lift_ai(a, y)
 def f_ai0(p):                                                              # the leading edge leans forward from the lower lip (le) to the roof (lt, flush with the brow)
@@ -138,7 +148,7 @@ def f_ai0(p):                                                              # the
     if GAI > 0:                                                            # GAI (12-04 round, guides approved): the aft end built from the guides - one crescent in plan,
         b0 = ab(a) + lift_ai(a, y); H = np.maximum(t - b0, 20); zc = b0 + G_ZK * H; hz = np.where(z > zc, t - zc, zc - b0)   # a super-ellipse in each x plane from the roof to the underside, tangent to both
         tc = np.clip((a - G_A0) / (G_A1 - G_A0), 0, 1); yt = G_TE0 + (G_TE1 - G_TE0) * tc - G_TEB * np.sin(np.pi * tc); v = (z - zc) / hz
-        Lq = H * (G_LK + (G_LB - G_LK) * step(-v, -G_LW, G_LW)); u = np.maximum(1 - (y - yt) / Lq, 0); F = (np.power(u ** G_NE + np.abs(v) ** G_NE, 1 / G_NE) - 1) * np.minimum(G_LK * H, (1 - G_ZK) * H) * .8
+        glw = G_LW + (EALW - G_LW) * (1 - step(a, 300, 380)) if EALW > 0 else G_LW; Lq = H * (G_LK + (G_LB - G_LK) * step(-v, -glw, glw)); dy = np.maximum(yt - y, 0); dy = dy * dy / (dy + EAXW) * (EAX > 0) * (1 - step(a, 300, 380)); u = np.maximum(1 - (y - yt) / Lq + dy * (1 / (H * G_LK) - 1 / Lq), 0); F = (np.power(u ** G_NE + np.abs(v) ** G_NE, 1 / G_NE) - 1) * np.minimum(G_LK * H, (1 - G_ZK) * H) * .8
         F = smax(F, (b0 - z) * slp(ab, a), 20); return smax(smax(f, F, 24), smax(168 - a, a - 572, 1), 50)
     return smax(smax(f, g, 24 + (TRR - 24) * step(-y, 380, 440)), smax(168 - a, a - 572, 1), 50)   # TRR (12-04 round): aft, the roof | trailing edge rounded, no sharp rear edge
 def f_h(p):                                                                # hangar: under the wing skin, above the lower lip, narrowing to the hull aft
@@ -240,7 +250,8 @@ b_et = lambda p: p[:, 2] - (50 - .065 * soft(p[:, 1] - 70, 25))
 R3 = len(pre); ra, rb = np.argmin(np.abs(path[:, 1] + 655)), np.argmin(np.abs(path[:, 1] - 420)); pa, pb = k1 + 3, np.argmin(np.abs(path[:, 1] + 690))
 ba, bbk = np.argmin(np.abs(C[:i0, 1] + 210)), np.argmin(np.abs(C[:i0, 1] + 760)); tC = np.gradient(C, axis=0); tC /= np.linalg.norm(tC, axis=1)[:, None]
 row = lambda i: R3 + (i - k1)                                               # path index -> BJ row
-def f_all(p): return smin(smin(f_ai1(p), f_as0(p), 62), f_bs(p), 50)
+ASV, ASVB = float(os.environ.get("ASV", 0)), float(os.environ.get("ASVB", 60))   # ASV (12-28, v351): the AS foot | deck fillet C2 with this radius, ASVB the AS top | BS one (f_as above never reached the surface)
+def f_all(p): return smin3(smin3(f_ai1(p), f_as0(p), ASV), f_bs(p), ASVB) if ASV > 0 else smin(smin(f_ai1(p), f_as0(p), 62), f_bs(p), 50)
 print("corp + etaj + AI + AS + racordari"); v, t = fast(f_all, np.array([0, -832, -384.]), np.array([732, 1184, 352.]), CELL, True)
 v, t = v, t; pB = lambda p: np.minimum(plane(C[ba], tC[ba])(p), plane(C[bbk], -tC[bbk])(p)); pJ = lambda p: np.minimum(plane(path[ra], tan[ra])(p), plane(path[rb], -tan[rb])(p))
 isBS = lambda p: np.minimum(f_as0(p), f_body(p)) - f_bs(p)
