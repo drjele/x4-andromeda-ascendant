@@ -329,7 +329,8 @@ b_bj = lambda p: np.minimum(u_(p) - (500 + 15 * np.clip((p[:, 1] + 225) / 225, -
 b_ai = lambda p: p[:, 0] - (185 - 3 * (p[:, 2] + 70) / 220) - np.minimum(soft((p[:, 1] + 160) * 2.6, 22) + soft((-512 - p[:, 1]) * 1.4, 18), 235)
 b_et = lambda p: p[:, 2] - (50 - .065 * soft(p[:, 1] - 70, 25))
 R3 = len(pre); ra, rb = np.argmin(np.abs(path[:, 1] + 655)), np.argmin(np.abs(path[:, 1] - 420)); pa, pb = k1 + 3, np.argmin(np.abs(path[:, 1] + 690))
-ba, bbk = np.argmin(np.abs(C[:i0, 1] + 210)), np.argmin(np.abs(C[:i0, 1] + 760)); tC = np.gradient(C, axis=0); tC /= np.linalg.norm(tC, axis=1)[:, None]
+# BBK (12-29, v355): where the blended part of the upper arm hands over to its own rows; with the leg further aft (ASG) the blend still swells the arm 1.5 m at 760 (a ring), nothing past 804
+ba, bbk = np.argmin(np.abs(C[:i0, 1] + 210)), np.argmin(np.abs(C[:i0, 1] + float(os.environ.get("BBK", 760)))); tC = np.gradient(C, axis=0); tC /= np.linalg.norm(tC, axis=1)[:, None]
 row = lambda i: R3 + (i - k1)                                               # path index -> BJ row
 ASV, ASVB = float(os.environ.get("ASV", 0)), float(os.environ.get("ASVB", 60))   # ASV (12-28, v351): the AS foot | deck fillet C2 with this radius, ASVB the AS top | BS one (f_as above never reached the surface)
 def f_all(p): return smin3(smin3(f_ai1(p), f_as0(p), ASV), f_bs(p), ASVB) if ASV > 0 else smin(smin(f_ai1(p), f_as0(p), 62), f_bs(p), 50)
